@@ -1,35 +1,21 @@
 @echo off
-title VideoCraft Studio — AI Speech-Synced Video Editor
-echo ===================================================
-echo     Launching VideoCraft Studio AI Engine...
-echo ===================================================
-echo.
-
-:: Check python
-where python >nul 2>nul
-if %errorlevel% neq 0 (
-    echo [ERROR] Python is not installed or not in PATH!
-    echo Please install Python 3.8+ from https://python.org
-    pause
-    exit /b
+setlocal
+cd /d "%~dp0"
+title VideoCraft Studio
+py -3.12 -c "import sys" >nul 2>nul
+if not errorlevel 1 (
+    py -3.12 setup_desktop.py %*
+    goto finished
 )
-
-:: Check ffmpeg
-where ffmpeg >nul 2>nul
-if %errorlevel% neq 0 (
-    echo [WARNING] FFmpeg was not found in PATH!
-    echo Video rendering requires FFmpeg. Please install FFmpeg from https://ffmpeg.org
-    echo.
+where python.exe >nul 2>nul
+if errorlevel 1 (
+    echo Install Python 3.12 x64, then reopen this launcher.
+    set "RESULT=1"
+    goto report
 )
-
-:: Check dependencies
-pip install -r requirements.txt --quiet
-
-echo.
-echo Opening VideoCraft Studio in your browser...
-start http://localhost:8000
-echo.
-echo Starting FastAPI Server on http://localhost:8000 (Press Ctrl+C to stop)...
-echo.
-python server.py
-pause
+python setup_desktop.py %*
+:finished
+set "RESULT=%ERRORLEVEL%"
+:report
+if not "%RESULT%"=="0" pause
+exit /b %RESULT%

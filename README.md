@@ -1,212 +1,74 @@
-# VideoCraft Studio 🎬✨
+# VideoCraft Studio
 
-> **AI-Powered Speech-Synced Video Editor & Dynamic Motion Generator**
+VideoCraft Studio creates narrated videos from still images and a voiceover. The editor runs on localhost in your browser and processes media locally.
 
-VideoCraft Studio is an automated desktop web application that synchronizes visual story beats directly to voiceover narration. By analyzing audio waveforms and speech pause boundaries with FFmpeg, the engine computes natural scene transition timestamps and applies cinematic Ken Burns camera motions to still imagery without requiring manual timeline slicing.
+[Install the localhost app](#install-the-localhost-app) · [Publish the source on GitHub](#publish-the-source-on-github)
 
----
+## V2 — Localhost editor
 
-## 📋 Overview
+- **One-click editing and Full HD export.** Import a voiceover and images, then choose **Auto edit & export MP4**. Choose **Edit before export** to adjust the automatic edit.
+- **Local speech recognition.** Multilingual Faster Whisper provides Hindi and English word timestamps. The editor combines speech timing and audio pauses to choose cuts.
+- **Image ordering and matching.** Numbered images follow numeric order. The editor checks for duplicates and missing numbers, and uses visual and multilingual text models to suggest matches or place unnumbered images.
+- **Timeline and camera effects.** Real voiceover waveform, scene trim, split, merge and lock, separate audio and image-overlay tracks, style presets, transitions and depth-based parallax.
+- **Audio and captions.** Automatic instrumental music, optional custom audio, voice cleanup, ducking, and captions with preview and MP4 toggles, styling and SRT download.
+- **Custom watermark.** Upload a logo, choose a frame and animation, drag it into position, or use the corner-cover preset.
+- **Project management.** Autosave, Save As, reopen and delete saved projects from Recent Projects.
+- **Export.** 10-second preview, landscape and vertical outputs up to 4K, batch export, GPU encoding when available, cancellation and reuse of finished clips on retry.
 
-### The Problem
-Traditional video editors (Premiere, DaVinci, CapCut) require manual scrubbing and cutting to align images or B-roll with voiceover pauses. For creators, educators, and storytellers producing narrated or faceless content, manual beat matching is tedious and time-consuming.
+## V1 — Original release
 
-### The Solution
-VideoCraft Studio automates this workflow. It analyzes voiceover audio using signal silence-detection algorithms, identifies natural breath pauses and sentence boundaries, calculates optimal cut points, and pairs each audio segment with relevant imagery from a media pool while generating smooth Ken Burns pan-and-zoom motions.
+Anand Vardhan's original editor included:
 
----
+- FFmpeg speech-pause detection and script-guided timing for still images.
+- A single-track timeline with scene blocks, a scrubber and a simulated waveform display.
+- A synchronized preview with script text and Ken Burns zoom, pan and static motions.
+- A storyboard with thumbnails, motion indicators, drag-to-reorder and filename-keyword image suggestions.
+- A scene inspector for narration text, duration and motion, plus undo, redo and keyboard shortcuts.
+- CPU-parallel preview and landscape MP4 export with render progress and downloads.
 
-## ✨ Key Features
+See the [original VideoCraft Studio repository](https://github.com/imanandvardhan/VideoCraft-Studio/tree/0368d4f) for V1 source and documentation.
 
-- **🎙 Natural Speech-Pause Alignment**: Employs FFmpeg signal analysis (`silencedetect=noise=-26dB:d=0.15`) to detect natural vocal breaks and calculate precise cut points.
-- **⏱ Single-Track Interactive Timeline**: Visual timeline with audio waveform representation, proportional scene blocks, and a real-time draggable playhead scrubber.
-- **🎬 Real-Time Video Preview**: 16:9 preview canvas with synchronized audio playback, live subtitles, and hardware-accelerated CSS Ken Burns motion previews (`Zoom In`, `Zoom Out`, `Pan Left`, `Pan Right`, `Static Cut`).
-- **📋 Scalable Storyboard (200+ Scenes)**: Manage large projects with thumbnail previews, exact timecodes, motion indicators, keyword-based AI match scores (`91% ✓`), and drag-and-drop scene reordering.
-- **⚙️ Scene Details Inspector**: Fine-tune individual beats, edit narration scripts, adjust durations with automatic drift-free timestamp recalculation, and modify camera motion presets.
-- **✨ Keyword-Based AI Image Matching**: Analyzes narration script keywords to recommend and swap the most relevant image from your project media pool.
-- **🚀 Multi-Threaded Video Rendering**: Fast 10-scene preview rendering, full master video export (1080p, 720p, 4K, 30/60 FPS) with parallel CPU worker allocation, real-time terminal progress monitoring, and direct MP4 downloads.
-- **⌨️ Keyboard Shortcuts & History**: Undo/Redo history stack (<kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd>), Play/Pause (<kbd>Space</kbd>), and scene navigation (<kbd>←</kbd> / <kbd>→</kbd>).
+## Install the localhost app
 
----
+### Windows
 
-## 📸 Screenshots
+1. Extract the ZIP into a writable folder such as Documents. Open the extracted folder containing `run_app.bat`.
+2. Install [Python 3.12 x64](https://www.python.org/downloads/windows/) and enable the option to add Python to PATH. The editor requires Python 3.11 or newer.
+3. Install FFmpeg and FFprobe. In Windows Terminal or PowerShell, run:
 
-<!-- Recommended screenshots to capture and link in your repo:
-1. docs/screenshots/01-dashboard-import.png - Media & Audio import screen
-2. docs/screenshots/02-timeline-workspace.png - Interactive timeline and preview player
-3. docs/screenshots/03-scene-inspector.png - Scene inspector and storyboard cards
-4. docs/screenshots/04-render-modal.png - Multi-threaded export dialog with logs
--->
+   ```powershell
+   winget install --id Gyan.FFmpeg --exact
+   ```
 
-```
-+-----------------------------------------------------------------------------------+
-|  [Header: VideoCraft Studio]                     [Quick Demo]  [🚀 Export Video] |
-+-----------------------------------------------------------------------------------+
-|  [ Preview Player 16:9 ]          |  [ Scene Inspector & Storyboard ]             |
-|                                   |  - Scene #04 (00:08.40 - 00:11.20)            |
-|   [▶] Live Subtitles & Motion     |  - Narration: "The engine computes cadence..."|
-|                                   |  - Motion: [ Zoom In ▾ ]  AI Match: [ 94% ]   |
-+-----------------------------------┴-----------------------------------------------+
-|  [ Audio Waveform & Interactive Single-Track Timeline Scrubber ]                 |
-|  | Scene 1 (3.2s) | Scene 2 (2.8s) | Scene 3 (4.1s) | Scene 4 (2.8s) |           |
-+-----------------------------------------------------------------------------------+
-```
+   Open a new terminal and run `ffmpeg -version` and `ffprobe -version` to confirm both commands work. You can also download a [Windows FFmpeg build](https://www.gyan.dev/ffmpeg/builds/) and put the two executables next to `run_app.bat`.
+4. Double-click `run_app.bat`. The first run needs internet access. The launcher installs Python dependencies into the project's private `.venv` and downloads the visual models and multilingual Whisper base model into `env`. Wait for the localhost editor to open in your default browser.
+5. Choose images and a voiceover. Use **Auto edit & export MP4** or **Edit before export**. Keep the launcher window open while editing. Use `Ctrl+C` in that window to stop the editor.
 
-*(To add actual screenshot images, create a `docs/screenshots/` folder and link them here using standard Markdown syntax).*
+For the next session, double-click the same launcher. The editor can run offline once setup finishes. If the browser does not open, paste the local URL shown in the launcher into your browser. For a setup check without opening the app, use `run_app.bat --setup-only`.
 
----
+### macOS and Linux
 
-## 🛠️ Architecture & Pipeline
+Install Python 3.11 or newer with virtual-environment support and FFmpeg with FFprobe on PATH. From the extracted folder run `bash run_app.sh`. On Debian or Ubuntu, the package providing virtual environments may be called `python3-venv`. The installation cycle has been verified on Windows.
 
-```
-┌─────────────────┐       ┌─────────────────┐
-│ Voiceover Audio │  ───▶ │ Image Media Pool│
-└────────┬────────┘       └────────┬────────┘
-         │                         │
-         ▼                         │
-┌───────────────────────────────┐  │
-│ FFmpeg silencedetect Analysis │  │
-│  - Noise threshold: -26 dB    │  │
-│  - Min duration: 0.15s        │  │
-└────────┬──────────────────────┘  │
-         │                         │
-         ▼                         ▼
-┌───────────────────────────────────────────┐
-│     Timestamp & Scene Beat Calculator     │
-│  - Calculates scene durations             │
-│  - Maps images to beats via keyword score │
-└────────────────────┬──────────────────────┘
-                     │
-                     ▼
-┌───────────────────────────────────────────┐
-│         Interactive Studio GUI            │
-│  - Waveform scrubber & preview canvas     │
-│  - Storyboard reorder & motion inspector  │
-└────────────────────┬──────────────────────┘
-                     │
-                     ▼
-┌───────────────────────────────────────────┐
-│       Multi-Threaded FFmpeg Engine        │
-│  - Applies Ken Burns filter_complex       │
-│  - Renders video segments in parallel     │
-│  - Concat demuxer generates master MP4    │
-└───────────────────────────────────────────┘
+### Local project files
+
+Source-mode projects are stored in `uploads/studio` and exports are written to `outputs`. Keep source media in place for projects you plan to reopen. You can mix uploads with local file paths or supply one script line per image for explicit scene text.
+
+## Publish the source on GitHub
+
+Create an empty GitHub repository under your account. Extract the source ZIP and open a terminal inside the folder containing this README. With Git installed, run the following commands, replacing the example URL with your own repository:
+
+```sh
+git init -b main
+git add .
+git status --short
+git commit -m "VideoCraft Studio V2"
+git remote add origin https://github.com/YOUR-USERNAME/YOUR-REPOSITORY.git
+git push -u origin main
 ```
 
----
+Run `git add .` with the included `.gitignore` in place, then review `git status --short`. The source excludes local build outputs, downloaded models, project media and private folders.
 
-## 💻 Tech Stack
+## License
 
-- **Backend**: Python 3.8+, FastAPI, Uvicorn
-- **Media Engine**: FFmpeg (`silencedetect`, `filter_complex`, Ken Burns transformation)
-- **Frontend**: Vanilla HTML5, Modern CSS3 (Dark Theme, CSS Grid/Flexbox), ES6+ JavaScript
-- **Testing**: pytest (API routes, duration recalculation, engine tests)
-- **Distribution**: Windows Batch, Shell script, Inno Setup installer, PyInstaller launcher
-
----
-
-## ⚡ Quick Start
-
-### 1. Prerequisites
-- **Python 3.8+**
-- **FFmpeg** installed and added to system PATH:
-  - **Windows**: `winget install Gyan.FFmpeg` or download from [gyan.dev](https://www.gyan.dev/ffmpeg/builds/)
-  - **macOS**: `brew install ffmpeg`
-  - **Linux**: `sudo apt update && sudo apt install ffmpeg`
-
-### 2. Installation
-
-Clone the repository:
-```bash
-git clone https://github.com/imanandvardhan/VideoCraft-Studio.git
-cd VideoCraft-Studio
-```
-
-Install dependencies:
-```bash
-pip install -r requirements.txt
-```
-
-### 3. Launching
-
-**On Windows:**
-```cmd
-run_app.bat
-# or: python server.py
-```
-
-**On macOS / Linux:**
-```bash
-chmod +x run_app.sh
-./run_app.sh
-# or: python3 server.py
-```
-
-Navigate to **`http://localhost:8000`** in your browser.
-
----
-
-## 📂 Project Structure
-
-```
-VideoCraft-Studio/
-├── server.py              # FastAPI server & REST API endpoints
-├── video_engine.py        # FFmpeg speech analysis & multi-threaded rendering
-├── desktop_launcher.py    # Desktop webview launcher wrapper
-├── installer_script.iss   # Inno Setup Windows installer script
-├── static/                # Front-end UI
-│   ├── index.html         # Workspace UI, timeline, and modals
-│   ├── app.css            # Dark theme & responsive design system
-│   └── app.js             # Timeline scrubbing, audio sync & Undo/Redo stack
-├── tests/                 # Test suite
-│   ├── test_api.py        # API endpoint validation
-│   ├── test_engine_run.py # Video engine execution tests
-│   └── ...
-├── outputs/               # Rendered master MP4 files
-├── temp_render/           # Intermediate parallel render segments
-├── uploads/               # Project session media files
-├── requirements.txt       # Python dependencies
-├── run_app.bat            # Windows startup script
-├── run_app.sh             # Linux/macOS startup script
-└── README.md
-```
-
----
-
-## 🛠️ API Reference
-
-| Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `POST` | `/api/analyze-paths` | Analyze voiceover audio and images using server filesystem paths |
-| `POST` | `/api/upload` | Upload audio, images, and script via multipart form |
-| `POST` | `/api/quick-load` | Load pre-packaged sample demo session |
-| `GET` | `/api/state` | Fetch current session state, total duration, and scene counts |
-| `GET` | `/api/timeline` | Fetch synchronized scene blocks and cut timestamps |
-| `POST` | `/api/timeline/update`| Update individual scene motion or duration |
-| `POST` | `/api/timeline/save` | Persist reordered storyboard and scene parameters |
-| `GET` | `/api/audio` | Stream project audio track for preview synchronization |
-| `POST` | `/api/render` | Trigger multi-threaded FFmpeg video export |
-| `GET` | `/api/render/status` | Poll real-time rendering percentage and terminal logs |
-| `GET` | `/api/download/{filename}` | Download generated MP4 video |
-
----
-
-## 🎯 Roadmap
-
-- [ ] Add hardware-accelerated GPU encoding (NVENC / QuickSync / VAAPI).
-- [ ] Direct integration with local Whisper models for automated speech-to-text transcript generation.
-- [ ] Multi-track timeline supporting background music ducking and sound effects.
-- [ ] Native export presets for vertical video platforms (9:16 for Reels / Shorts / TikTok).
-
----
-
-## ⚠️ Known Limitations
-
-- Audio files without distinct vocal pauses (e.g., continuous shouting or high background music) may result in fewer detected pause boundaries, requiring manual scene cuts in the editor.
-- High-resolution (4K 60FPS) video exports require adequate CPU cores and RAM due to multi-threaded FFmpeg rendering.
-
----
-
-## 📜 License
-
-This project is licensed under the [MIT License](LICENSE).
+[MIT](LICENSE). Original project by Anand Vardhan.

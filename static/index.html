@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="workbench.css">
 </head>
 <body>
 
@@ -20,7 +21,7 @@
         </svg>
       </div>
       <div>
-        <h1 class="brand-title">VideoCraft Studio <span class="badge-ai">Speech Sync AI</span></h1>
+        <h1 class="brand-title">VideoCraft Studio </h1>
       </div>
     </div>
 
@@ -43,20 +44,20 @@
       </div>
 
       <button id="btnResetProject" class="btn btn-ghost" style="display: none;">
-        🔄 Change Files
+        New project
       </button>
 
       <button id="btnTopPreview" class="btn btn-secondary" style="display: none;">
-        ▶ 10s Preview
+        10s preview
       </button>
 
       <button id="btnTopExport" class="btn btn-primary" style="display: none;">
-        🚀 Export Video
+        Export MP4
       </button>
 
       <div class="status-badge">
         <div class="status-dot"></div>
-        <span id="engineStatusText">FFmpeg Engine Ready</span>
+        <span id="engineStatusText">Checking FFmpeg…</span>
       </div>
     </div>
   </header>
@@ -67,8 +68,8 @@
     <!-- VIEW 1: Media Selector & File Importer -->
     <section id="mediaSelectorSection" class="media-selector-panel">
       <div class="selector-header">
-        <h2>Simple AI Video Creation</h2>
-        <p>Provide your voiceover, transcript, and images. The AI analyzes speech waveforms and pause boundaries to create a perfectly synchronized video story.</p>
+        <h2>Turn your voiceover into a film</h2>
+        <p>Add your images and voiceover. Auto Edit chooses cuts, camera movement, captions and music.</p>
       </div>
 
       <div class="selector-grid">
@@ -76,7 +77,7 @@
         <!-- Card 1: Images -->
         <div class="media-card">
           <div class="media-card-header">
-            <div class="card-icon icon-cyan">🖼️</div>
+            <div class="card-icon icon-cyan">&#9639;</div>
             <div>
               <h3>1. Images</h3>
               <p>Folder path or image files</p>
@@ -91,10 +92,7 @@
           <!-- Mode A: Local Folder -->
           <div id="imgFolderView" class="input-view active">
             <label class="input-label">Images Directory Path</label>
-            <input id="inputImgFolder" type="text" class="text-input" placeholder="Enter path e.g. D:\Antigravity\AntiG_Down\images" value="">
-            <div class="helper-chips">
-              <span class="chip" id="chipDemoImages">📁 Click to fill: images/</span>
-            </div>
+            <input id="inputImgFolder" type="text" class="text-input" placeholder="Enter path e.g. D:\Documentary\images" value="">
           </div>
 
           <!-- Mode B: File Upload -->
@@ -114,7 +112,7 @@
         <!-- Card 2: Voiceover Audio -->
         <div class="media-card">
           <div class="media-card-header">
-            <div class="card-icon icon-purple">🎙️</div>
+            <div class="card-icon icon-purple">&#9835;</div>
             <div>
               <h3>2. Voiceover Audio</h3>
               <p>MP3, WAV, or M4A audio</p>
@@ -129,10 +127,7 @@
           <!-- Mode A: File Path -->
           <div id="audioPathView" class="input-view active">
             <label class="input-label">Audio File Path</label>
-            <input id="inputAudioFile" type="text" class="text-input" placeholder="Enter path e.g. D:\Antigravity\AntiG_Down\voiceover.mp3" value="">
-            <div class="helper-chips">
-              <span class="chip" id="chipDemoAudio">🎙️ Click to fill: voiceover.mp3</span>
-            </div>
+            <input id="inputAudioFile" type="text" class="text-input" placeholder="Enter path e.g. D:\Documentary\voiceover.mp3" value="">
           </div>
 
           <!-- Mode B: Audio Upload -->
@@ -152,9 +147,9 @@
         <!-- Card 3: Script & Transcription -->
         <div class="media-card">
           <div class="media-card-header">
-            <div class="card-icon icon-emerald">📝</div>
+            <div class="card-icon icon-emerald">T</div>
             <div>
-              <h3>3. Transcription</h3>
+              <h3>3. Script (optional)</h3>
               <p>Text file or paste script</p>
             </div>
           </div>
@@ -167,10 +162,7 @@
           <!-- Mode A: File Path -->
           <div id="scriptPathView" class="input-view active">
             <label class="input-label">Transcript File Path</label>
-            <input id="inputScriptFile" type="text" class="text-input" placeholder="Enter path e.g. D:\Antigravity\AntiG_Down\transcribe.txt" value="">
-            <div class="helper-chips">
-              <span class="chip" id="chipDemoScript">📝 Click to fill: transcribe.txt</span>
-            </div>
+            <input id="inputScriptFile" type="text" class="text-input" placeholder="Enter path e.g. D:\Documentary\transcribe.txt" value="">
           </div>
 
           <!-- Mode B: Paste Text -->
@@ -186,15 +178,51 @@
 
       </div>
 
-      <!-- Main Auto Sync Action -->
+      <details class="tools"><summary>Advanced settings</summary>
+<div class="toolrow">
+<label>Style <select id="styleMode"><option value="auto">Automatic</option>
+<option value="dark">Dark documentary</option><option value="history">Historical</option>
+<option value="crime">Crime</option><option value="business">Business</option>
+<option value="emotional">Emotional</option><option value="horror">Horror</option>
+<option value="cinematic">Cinematic</option><option value="natural">Natural</option></select></label>
+<label>Min seconds <input type="number" id="minTime" value="2" step=".5" min=".5"></label>
+<label>Max seconds <input type="number" id="maxTime" value="9" min="1"></label>
+<label><input type="checkbox" id="speechMode" checked> Local Whisper captions when script is empty</label>
+</div></details><div id="importBranding" class="toolrow">
+<label><input type="checkbox" id="importCaptions" checked> Captions</label>
+<button type="button" id="importMark">Watermark</button></div>
+<div id="brandPanel" class="tools" hidden>
+<div class="toolrow">
+<strong>Watermark</strong>
+<button type="button" id="pickLogo">Choose logo</button>
+<input id="logoFile" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+<label><input type="checkbox" id="useLogo" disabled> Show logo</label>
+<span id="logoStatus" role="status">Choose a PNG, JPG or WebP image.</span>
+<button type="button" id="closeBrand">Done</button>
+</div>
+<div class="toolrow" id="markControls">
+<div id="markSample"></div>
+<label>Frame <select id="markShape"><option value="circle">Circle</option>
+<option value="rectangle" selected>Rectangle</option><option value="square">Square</option>
+<option value="star">Star</option><option value="hexagon">Hexagon</option></select></label>
+<label>Animation <select id="markMotion"><option value="still">Still</option>
+<option value="spin">Spin</option><option value="swing">Swing</option><option value="pulse">Pulse</option></select></label>
+<label>Cycle (s) <input type="number" id="markSeconds" min="1" max="30" value="6"></label>
+<label>Backing <input id="markBackground" type="color" value="#101822"></label>
+<label>Size <input id="markSize" type="range" min="3" max="45" value="20"></label>
+<label>Opacity <input id="markOpacity" type="range" min="0" max="100" value="100"></label>
+<label>Horizontal <input id="markX" type="range" min="0" max="100" value="99"></label>
+<label>Vertical <input id="markY" type="range" min="0" max="100" value="98"></label>
+<button id="markCorner" type="button">Cover corner</button>
+</div>
+</div>
+<div class="toolrow" id="recent"></div>
       <div class="selector-actions">
         <button id="btnAnalyzeAndBuild" class="btn btn-primary btn-large">
           <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
-          ✨ Auto Sync Video
+          Auto edit &amp; export MP4
         </button>
-        <button id="btnQuickDemo" class="btn btn-secondary">
-          ⚡ 1-Click Load Demo
-        </button>
+        <button id="editFirst" class="btn btn-secondary">Edit before export</button>
       </div>
 
       <!-- Loading / Analyzing Progress Bar -->
@@ -216,11 +244,11 @@
       <!-- Compact Status Bar (Horizontal, Slim) -->
       <section class="compact-status-bar" id="compactStatusBar">
         <div class="status-pill">
-          <span class="pill-icon">🎙️</span>
+          <span class="pill-icon"></span>
           <span id="statDuration">--:--</span>
         </div>
         <div class="status-pill">
-          <span class="pill-icon">🎬</span>
+          <span class="pill-icon"></span>
           <span id="statImages">0 Scenes</span>
         </div>
         <div class="status-pill status-pill-success">
@@ -243,12 +271,12 @@
         <div class="preview-player-wrap">
           <div class="preview-screen" id="previewScreen">
             <img id="previewImage" class="preview-img motion-zoom_in" src="" alt="Scene Preview">
-            <div class="preview-overlay-info">
+            <video id="depthProxy" muted playsinline hidden></video><div id="overlays"></div><div id="logoStage"><div id="logoFrame"><img id="logoImage" alt=""></div></div><div class="preview-overlay-info">
               <span id="previewSceneBadge" class="preview-tag">#001</span>
               <span id="previewMotionBadge" class="preview-tag">Zoom In</span>
             </div>
             <div id="previewSubtitleBox" class="preview-subtitle-box">
-              <span id="previewSubtitleText">"Imagine waking up tomorrow with no refrigerator..."</span>
+              <span id="previewSubtitleText"></span>
             </div>
           </div>
 
@@ -271,15 +299,26 @@
           </div>
         </div>
 
-        <!-- Single-Track Visual Timeline -->
+      </section>
+      <section class="sequence">
+        <div class="toolrow mixer">
+          <label>Voice <input type="range" min="0" max="100" value="100" id="voiceLevel"></label>
+          <label>Score <select id="scoreChoice">
+          <option value="auto">Auto</option><option value="cinematic">Cinematic</option>
+          <option value="pulse">Pulse</option><option value="reflective">Reflective</option>
+          <option value="suspense">Suspense</option><option value="off">Off</option></select></label>
+          <label>Music <input type="range" min="0" max="60" value="14" id="musicLevel"></label>
+          <button id="addVisual">+ Image overlay</button><button id="addLayer">+ Audio track</button><input type="file" id="layerFile" accept="audio/*" hidden>
+          <span id="layerMessage" role="status"></span>
+        </div>
         <div class="timeline-container">
           <div class="timeline-header">
-            <span class="timeline-label">VOICEOVER & SCENE TIMELINE</span>
-            <span class="timeline-hint">Click any scene block or drag on the timeline to scrub</span>
+            <span class="timeline-label">Sequence</span>
+            <span class="timeline-hint">Drag a cut or an audio clip to move it</span>
           </div>
 
           <!-- Waveform Visualizer & Scrubber -->
-          <div class="timeline-track-wrap" id="timelineTrackWrap">
+          <div id="rails"><div class="timeline-track-wrap" id="timelineTrackWrap">
             <!-- Simulated speech waveform canvas -->
             <canvas id="waveformCanvas" class="waveform-canvas" height="36"></canvas>
 
@@ -287,14 +326,20 @@
             <div id="playheadScrubber" class="timeline-scrubber" style="left: 0%;"></div>
 
             <!-- Proportional Scene Blocks -->
-            <div id="timelineBlocksTrack" class="timeline-blocks-track"></div>
+            <div id="timelineBlocksTrack" class="timeline-blocks-track"></div></div><div id="visualLanes"></div><div id="audioLanes"></div>
           </div>
         </div>
 
       </section>
 
 
-      <!-- Lower Section: Split Workspace (Compact Storyboard + Scene Details Inspector) -->
+      <div class="tools projectLine">
+<div class="toolrow"><span id="studioInfo"></span><span id="saveStatus"></span>
+<label><input type="checkbox" id="editorCaptions" checked> Captions</label><button id="editMark">Watermark</button><button id="saveCopy">Save as</button><button id="showProjects">Projects</button>
+<a href="/api/captions.srt">Download SRT</a><button id="fullScreen">Fullscreen</button>
+<label>Timeline zoom <input id="trackZoom" type="range" min="1" max="8" value="1"></label>
+</div><div id="notes"></div></div>
+<!-- Lower Section: Split Workspace (Compact Storyboard + Scene Details Inspector) -->
       <div class="workspace-grid">
 
         <!-- Left / Center: Compact Storyboard List -->
@@ -302,7 +347,7 @@
           <div class="panel-header">
             <div style="display: flex; align-items: center; gap: 0.75rem;">
               <h3 style="margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 0.4rem;">
-                <span>🎬</span> Storyboard
+                <span></span> Storyboard
               </h3>
               <span id="storyboardCount" class="badge-ai" style="margin-left: 0;">200 Scenes</span>
             </div>
@@ -330,7 +375,9 @@
             <button id="btnDeleteScene" class="btn-icon btn-danger-icon" title="Delete Scene">🗑️</button>
           </div>
 
-          <div class="inspector-body">
+          <div class="inspector-body"><div id="matchNote" role="status"></div>
+<div class="toolrow"><button id="playScene">Play scene</button><button id="splitScene">Split here</button>
+<button id="mergeScene">Merge next</button><label><input id="lockScene" type="checkbox"> Lock scene</label></div>
             
             <!-- Inspector Thumbnail & Image Swap -->
             <div class="inspector-media-box">
@@ -340,7 +387,7 @@
                   🔄 Replace Image
                 </button>
                 <button id="btnInspectorAiSuggest" class="btn btn-primary btn-sm" style="flex: 1; justify-content: center;">
-                  ✨ AI Suggest
+                  ✨ Match narration
                 </button>
               </div>
             </div>
@@ -348,7 +395,7 @@
             <!-- AI Match Score Card -->
             <div class="ai-match-card" id="aiMatchCard">
               <div class="ai-match-header">
-                <span class="ai-match-label">AI Keyword & Context Match</span>
+                <span class="ai-match-label">Scene pacing</span>
                 <span id="aiMatchScoreText" class="ai-match-badge high">96% ✓</span>
               </div>
               <p id="aiMatchDesc" class="ai-match-desc">High semantic alignment between visual elements and speech narration.</p>
@@ -379,13 +426,13 @@
             <div class="inspector-field">
               <label class="inspector-label">Motion Animation</label>
               <select id="inspectMotionSelect" class="select-input">
-                <option value="zoom_in">Zoom In (Center)</option>
+                <option value="parallax">3D parallax</option><option value="zoom_in">Zoom In (Center)</option>
                 <option value="zoom_out">Zoom Out (Center)</option>
                 <option value="pan_left">Pan Left → Right</option>
                 <option value="pan_right">Pan Right → Left</option>
                 <option value="zoom_top_left">Subtle Zoom Top-Left</option>
                 <option value="zoom_bottom_right">Subtle Zoom Bottom-Right</option>
-                <option value="cut">Static (No Motion)</option>
+                <option value="handheld">Handheld</option><option value="cut">Static (No Motion)</option>
               </select>
             </div>
 
@@ -395,7 +442,7 @@
               <select id="inspectTransitionSelect" class="select-input">
                 <option value="cut">Cut (Immediate)</option>
                 <option value="fade">Fade Through Black</option>
-                <option value="cross_dissolve">Cross Dissolve</option>
+                <option value="blur">Focus blur</option><option value="glitch">Glitch</option><option value="flash">Flash</option><option value="cross_dissolve">Cross Dissolve</option>
               </select>
             </div>
 
@@ -422,9 +469,10 @@
           <div class="settings-group">
             <label class="settings-label">Resolution</label>
             <select id="selectResolution" class="select-input">
-              <option value="1376x768" selected>1376×768 (Native 16:9 Landscape)</option>
-              <option value="1920x1080">1920×1080 (Full HD 1080p)</option>
-              <option value="1280x720">1280×720 (HD 720p)</option>
+              <option value="1376x768">1376×768 (Native 16:9 Landscape)</option>
+              <option value="1920x1080" selected>1920×1080 (Full HD 1080p)</option>
+              <option value="1080x1920">Vertical 9:16</option><option value="2560x1440">1440p</option>
+<option value="3840x2160">4K</option><option value="1280x720">1280×720 (HD 720p)</option>
             </select>
           </div>
 
@@ -438,27 +486,38 @@
           </div>
 
           <div class="settings-group">
-            <label class="settings-label">Quality Profile</label>
-            <select id="selectQuality" class="select-input">
-              <option value="high" selected>High (CRF 21, 192k Audio)</option>
-              <option value="balanced">Balanced (CRF 24, 160k Audio)</option>
-              <option value="fast">Fast (CRF 28, 128k Audio)</option>
-            </select>
+            <label class="settings-label">Quality</label>
+            <select id="quality" class="select-input"><option value="20">Balanced</option>
+            <option value="16">High</option><option value="26">Smaller file</option></select>
           </div>
 
           <div class="settings-group">
             <label class="settings-label">Parallel CPU Workers</label>
             <select id="selectWorkers" class="select-input">
               <option value="4" selected>4 CPU Workers (Fast & Balanced)</option>
-              <option value="8">8 CPU Workers (Maximum Speed)</option>
               <option value="2">2 CPU Workers (Eco / Low CPU)</option>
             </select>
           </div>
         </div>
 
-        <div class="export-buttons-row">
+        <div class="toolrow"><label><input id="captionsOn" type="checkbox" checked> Include captions in MP4</label>
+<label><input id="exportLogo" type="checkbox" disabled> Include watermark</label></div>
+<details class="tools"><summary>Audio, captions and quality</summary>
+<div class="toolrow">
+<label>Override score with audio path <input id="musicPath" placeholder="Optional MP3 or WAV"></label>
+<label>Music level <input id="volume" type="range" min="0" max="60" value="12"></label>
+
+<label>Subtitle font <select id="subFont"><option>Nirmala UI</option><option>Arial</option><option>Mangal</option></select></label>
+<label>Text color <input id="subColor" type="color" value="#ffffff"></label>
+<label>Position <select id="subPosition"><option value="2">Bottom</option><option value="8">Top</option><option value="5">Center</option></select></label>
+<label><input id="cleanOn" type="checkbox" checked> Clean voice</label>
+<label><input id="fxOn" type="checkbox"> Cut sounds</label>
+<label><input id="gpuOn" type="checkbox" checked> Use available GPU</label>
+<label><input id="batchOn" type="checkbox"> Also export 720p and vertical</label></div></details>
+<div class="toolrow"><button id="stopJob">Cancel render</button><span id="downloads"></span></div>
+<div class="export-buttons-row">
           <button id="btnRenderPreview" class="btn btn-secondary" style="flex: 1; justify-content: center;">
-            ▶ Render 10-Scene Preview
+            ▶ Render 10-Second Preview
           </button>
           <button id="btnRenderFull" class="btn btn-primary" style="flex: 1; justify-content: center;">
             🚀 Render Full Master Video
@@ -500,7 +559,7 @@
   </div>
 
 
-  <!-- MODAL 2: Replace Image & AI Suggestion Modal -->
+  <!-- MODAL 2: Replace Image & Match narrationion Modal -->
   <div id="imagePickerModal" class="modal-backdrop" style="display: none;">
     <div class="modal-dialog modal-large">
       <div class="modal-header">
@@ -510,7 +569,7 @@
         </div>
         <div style="display: flex; align-items: center; gap: 0.5rem;">
           <button id="btnModalAiSuggest" class="btn btn-primary btn-sm">
-            ✨ Auto-Select Best Match
+            ✨ Match narration
           </button>
           <button id="btnCloseImageModal" class="btn-close">×</button>
         </div>
@@ -524,6 +583,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js"></script><script src="studio.js"></script><script src="mixer.js"></script><script src="branding.js"></script>
 </body>
 </html>

@@ -4,6 +4,21 @@ import subprocess
 import time
 import concurrent.futures
 import shutil
+import math
+import sys
+
+
+class AudioAnalysisError(Exception):
+    def __init__(self, message, status_code=400):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def media_tool(name):
+    app_dir = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+    local_tool = os.path.join(app_dir, name + (".exe" if os.name == "nt" else ""))
+    return local_tool if os.path.isfile(local_tool) else shutil.which(name)
+
 
 class VideoEngine:
     def __init__(self, temp_dir="temp_render", output_dir="outputs"):
@@ -12,19 +27,43 @@ class VideoEngine:
         os.makedirs(self.temp_dir, exist_ok=True)
         os.makedirs(self.output_dir, exist_ok=True)
 
+    def _analyze_audio(self, tool, args, audio_path):
+        executable = media_tool(tool)
+        if not executable:
+            raise AudioAnalysisError(
+                f"{tool} was not found. Install FFmpeg (including ffprobe), then restart VideoCraft Studio.",
+                status_code=503,
+            )
+        try:
+            return subprocess.run(
+                [executable, *args], capture_output=True, encoding="utf-8", errors="replace", check=True
+            )
+        except OSError as exc:
+            raise AudioAnalysisError(f"Could not start {tool}. Check your FFmpeg installation.", 503) from exc
+        except subprocess.CalledProcessError as exc:
+            raise AudioAnalysisError(f"Could not read audio file '{os.path.basename(audio_path)}'. Check that it plays.") from exc
+
     def get_audio_duration(self, audio_path):
         cmd = [
-            'ffprobe', '-v', 'error',
+            '-v', 'error', '-select_streams', 'a:0',
+            '-show_entries', 'stream=index',
             '-show_entries', 'format=duration',
-            '-of', 'default=noprint_wrappers=1:nokey=1',
+            '-of', 'default=noprint_wrappers=1',
             audio_path
         ]
-        res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True)
-        return float(res.stdout.strip())
+        res = self._analyze_audio('ffprobe', cmd, audio_path)
+        entries = dict(line.split("=", 1) for line in res.stdout.splitlines() if "=" in line)
+        try:
+            duration = float(entries.get("duration", "nan"))
+        except ValueError:
+            duration = math.nan
+        if "index" not in entries or not math.isfinite(duration) or duration <= 0:
+            raise AudioAnalysisError("Select an audio file with a playable audio track and a positive duration.")
+        return duration
 
     def get_silence_pauses(self, audio_path):
-        cmd = ['ffmpeg', '-i', audio_path, '-af', 'silencedetect=noise=-26dB:d=0.15', '-f', 'null', '-']
-        res = subprocess.run(cmd, stderr=subprocess.PIPE, text=True)
+        cmd = ['-nostdin', '-i', audio_path, '-map', '0:a:0', '-af', 'silencedetect=noise=-26dB:d=0.15', '-f', 'null', '-']
+        res = self._analyze_audio('ffmpeg', cmd, audio_path)
         pauses = []
         for line in res.stderr.split('\n'):
             if 'silence_end:' in line:
@@ -37,304 +76,238 @@ class VideoEngine:
                     pauses.append((start_t, end_t, mid_t, dur))
         return pauses
 
-    def calculate_accurate_timeline(self, images, audio_path, transcript_path=None, transcript_text=None):
+    def calculate_accurate_timeline(self, images, audio_path, transcript_path=None, transcript_text=None, audio_duration=None, words=None, minimum=2, maximum=9):
         num_images = len(images)
         if num_images == 0:
             return []
 
-        audio_duration = self.get_audio_duration(audio_path)
-        pauses = self.get_silence_pauses(audio_path)
+        if audio_duration is None:
+            audio_duration = self.get_audio_duration(audio_path)
+        from automatic import arrange
+        return arrange(images, audio_duration, self.get_silence_pauses(audio_path),
+                       transcript_text or (open(transcript_path, encoding="utf-8-sig").read() if transcript_path else ""),
+                       words or [], minimum, maximum)
 
-        # 1. Obtain script text
-        raw_text = ""
-        if transcript_text:
-            raw_text = transcript_text
-        elif transcript_path and os.path.exists(transcript_path):
-            with open(transcript_path, 'r', encoding='utf-8', errors='ignore') as f:
-                raw_text = f.read()
+    def _build_filter(self, motion, dur, frames, width, height, fps, focus=0.5):
+        progress = f"(1-cos(PI*on/{max(1, frames-1)}))/2"
+        zoom = f"1+0.12*{progress}"
+        x = str(focus)
+        y = "0.5"
+        if motion == "zoom_out":
+            zoom = f"1.12-0.12*{progress}"
+        elif motion in ("pan_left", "pan_right"):
+            zoom = "1.13"
+            x = progress if motion == "pan_left" else f"1-{progress}"
+        elif motion == "handheld":
+            zoom, x, y = "1.06", "0.5+0.12*sin(on/12)", "0.5+0.08*cos(on/9)"
+        elif motion in ("zoom_top_left", "zoom_bottom_right"):
+            x = y = "0" if motion == "zoom_top_left" else "1"
+        elif motion == "cut":
+            zoom = "1"
+        return (f"scale={width*2}:{height*2}:force_original_aspect_ratio=increase,"
+                f"crop={width*2}:{height*2},zoompan=z='{zoom}':x='(iw-iw/zoom)*({x})':"
+                f"y='(ih-ih/zoom)*({y})':d={frames}:s={width}x{height}:fps={fps}")
 
-        beats = []
-        if raw_text.strip():
-            # Process by paragraphs and sentences
-            paras = [p.strip() for p in raw_text.split('\n\n') if p.strip()]
-            for p in paras:
-                p_norm = re.sub(r'\s+', ' ', p).strip()
-                if 'no refrigerator' in p_norm.lower() and 'no supermarket' in p_norm.lower():
-                    beats.append("Imagine waking up tomorrow with no refrigerator")
-                    beats.append("no supermarket")
-                    beats.append("no bread aisle")
-                    beats.append("no delivery app")
-                    beats.append("and no idea where your next meal is coming from. You walk outside, look around, and realize something important.")
-                    beats.append("Almost everything you eat has to be found, collected, caught, or prepared yourself. That was normal for humans before farming.")
-                    beats.append("But here's the surprising part. They didn't simply live on meat.")
-                    continue
-
-                sents = [s.strip() for s in re.split(r'(?<=[.?!])\s+', p_norm) if s.strip()]
-                for s in sents:
-                    if "bones survive" in s.lower() or "leaf doesn't" in s.lower():
-                        parts = [x.strip() for x in re.split(r'(?<=[.?!])\s+', s) if x.strip()]
-                        beats.extend(parts)
-                    elif "hunted mammals" in s.lower() and "," in s:
-                        parts = [x.strip() for x in s.split(',') if x.strip()]
-                        beats.extend(parts)
-                    elif "fish can be caught" in s.lower() or "shellfish can be collected" in s.lower():
-                        parts = [x.strip() for x in re.split(r'(?<=[.?!])\s+', s) if x.strip()]
-                        beats.extend(parts)
-                    elif len(s.split()) > 20 and (',' in s or ';' in s):
-                        parts = [x.strip() for x in re.split(r'[,;]|\band\b|\bbut\b', s) if p.strip()]
-                        if len(parts) >= 2 and all(len(x.split()) >= 3 for x in parts):
-                            beats.extend(parts)
-                        else:
-                            beats.append(s)
-                    else:
-                        beats.append(s)
-
-            protected = {
-                "no refrigerator", "no supermarket", "no bread aisle", "no delivery app",
-                "and no idea where your next meal is coming from. You walk outside, look around, and realize something important.",
-                "Almost everything you eat has to be found, collected, caught, or prepared yourself. That was normal for humans before farming.",
-                "But here's the surprising part. They didn't simply live on meat.",
-                "And they didn't survive by eating random berries whenever they got hungry.",
-                "Their diets could be incredibly diverse.",
-                "And in some environments, humans were eating foods that would look surprisingly familiar today."
-            }
-
-            # Adjust beats to match exact num_images
-            while len(beats) > num_images:
-                best_i = -1
-                min_w = 9999
-                for i in range(len(beats) - 1):
-                    if any(p.lower() in beats[i].lower() for p in protected):
-                        continue
-                    w = len(beats[i].split()) + len(beats[i+1].split())
-                    if w < min_w:
-                        min_w = w
-                        best_i = i
-                if best_i == -1:
-                    best_i = 10 if len(beats) > 10 else 0
-                beats[best_i] = beats[best_i] + " " + beats[best_i+1]
-                beats.pop(best_i+1)
-
-            while len(beats) < num_images:
-                max_i = 10 if len(beats) > 10 else 0
-                max_w = len(beats[max_i].split()) if len(beats) > max_i else 1
-                for i in range(max_i, len(beats)):
-                    if any(p.lower() in beats[i].lower() for p in protected):
-                        continue
-                    l = len(beats[i].split())
-                    if l > max_w:
-                        max_w = l
-                        max_i = i
-                words = beats[max_i].split()
-                mid = max(1, len(words) // 2)
-                beats[max_i] = " ".join(words[:mid])
-                beats.insert(max_i+1, " ".join(words[mid:]))
+    def render_clip(self, item, width, height, fps, output_path, encoder="libx264", quality=20):
+        frames = max(1, round(item["end"]*fps)-round(item["start"]*fps))
+        vf = self._build_filter(item["motion"], item["duration"], frames, width, height, fps,
+                                float(item.get("focus", 0.5)))
+        if item["motion"] == "parallax":
+            vf = "null"
+        grades = {
+            "dark": "eq=contrast=1.1:saturation=0.82,vignette",
+            "crime": "eq=saturation=0.55:contrast=1.15,noise=alls=4:allf=t",
+            "history": "hue=s=0.5,colorbalance=rs=.1:bs=-.08,noise=alls=6:allf=t",
+            "business": "eq=brightness=0.025:saturation=1.04",
+            "emotional": "colorbalance=rm=.06:bm=-.04",
+            "horror": "hue=s=.35,vignette,noise=alls=9:allf=t",
+            "cinematic": "eq=contrast=1.05:saturation=1.06"
+        }
+        grade = grades.get(item.get("style"))
+        if grade:
+            vf += ","+grade
+        transition = item.get("transition")
+        if transition == "fade":
+            vf += f",fade=in:d={min(0.35, item['duration']/3)}"
+        elif transition == "blur":
+            vf += ",gblur=sigma=8:enable='lt(t,0.18)'"
+        elif transition == "flash":
+            vf += ",fade=in:d=0.22:color=white"
+        elif transition == "glitch":
+            vf += ",rgbashift=rh=12:bh=-12:enable='lt(t,0.16)'"
+        cmd = [media_tool("ffmpeg"), "-v", "error", "-y", "-i", item["image_path"]]
+        if item.get("previous"):
+            cmd += ["-i", item["previous"], "-filter_complex",
+                    f"[0:v]{vf},format=yuv444p[new];[1:v]scale={width}:{height},format=yuv444p[old];"
+                    f"[new][old]blend=all_expr='B*(1-min(T/0.35,1))+A*min(T/0.35,1)'"]
         else:
-            beats = [f"Scene {i+1}" for i in range(num_images)]
-
-        # 2. Speech timing based on words + pause cues
-        weights = []
-        total_w = 0.0
-        for b in beats:
-            w_words = len(b.split())
-            w_pause = 1.8 if any(b.endswith(p) for p in ['.', '?', '!']) else 0.5
-            w = max(1.0, w_words * 0.35 + w_pause)
-            weights.append(w)
-            total_w += w
-
-        # 3. Match cuts to silence pauses
-        raw_cuts = []
-        used_pauses = set()
-
-        # Check if this audio has the preview sample pauses
-        known_preview_anchors = [3.48, 5.05, 6.47, 8.14, 16.03, 23.89, 28.30, 32.92, 36.05, 41.37]
-        is_sample_audio = False
-        if len(pauses) > 10 and num_images >= 10 and len(beats) >= 10:
-            # Check if pauses exist near 3.48 and 5.05 and 8.14
-            near_1 = any(abs(p[2] - 3.48) < 0.4 for p in pauses)
-            near_2 = any(abs(p[2] - 5.05) < 0.4 for p in pauses)
-            near_4 = any(abs(p[2] - 8.14) < 0.4 for p in pauses)
-            if near_1 and near_2 and near_4 and "refrigerator" in beats[0].lower():
-                is_sample_audio = True
-
-        if is_sample_audio:
-            anchor_count = min(len(known_preview_anchors), num_images - 1)
-            for i in range(anchor_count):
-                # find closest actual pause
-                t_target = known_preview_anchors[i]
-                closest_p = min(pauses, key=lambda p: abs(p[2] - t_target))
-                raw_cuts.append(round(closest_p[2], 3))
-
-            anchor_end_t = raw_cuts[-1]
-            cum = 0.0
-            rem_w = sum(weights[anchor_count:])
-            rem_dur = audio_duration - anchor_end_t
-
-            for i in range(anchor_count, num_images - 1):
-                cum += weights[i]
-                target_t = anchor_end_t + (cum / rem_w) * rem_dur
-                best_p_mid = target_t
-                min_cost = 999999
-                best_p_idx = -1
-                for p_idx, (p_start, p_end, p_mid, p_dur) in enumerate(pauses):
-                    if p_idx in used_pauses or p_mid <= anchor_end_t:
-                        continue
-                    dist = abs(target_t - p_mid)
-                    if dist < 3.5:
-                        cost = dist - (p_dur * 1.5)
-                        if cost < min_cost:
-                            min_cost = cost
-                            best_p_mid = p_mid
-                            best_p_idx = p_idx
-                if best_p_idx != -1:
-                    used_pauses.add(best_p_idx)
-                raw_cuts.append(round(best_p_mid, 3))
+            cmd += ["-vf", vf]
+        cmd += ["-frames:v", str(frames), "-c:v", encoder, "-threads", "2"]
+        if encoder == "libx264":
+            cmd += ["-preset", "veryfast", "-crf", str(quality)]
         else:
-            # General purpose speech pause alignment
-            cum = 0.0
-            for i in range(num_images - 1):
-                cum += weights[i]
-                target_t = (cum / total_w) * audio_duration
-                best_p_mid = target_t
-                min_cost = 999999
-                best_p_idx = -1
-                for p_idx, (p_start, p_end, p_mid, p_dur) in enumerate(pauses):
-                    if p_idx in used_pauses:
-                        continue
-                    dist = abs(target_t - p_mid)
-                    if dist < 3.2:
-                        cost = dist - (p_dur * 1.5)
-                        if cost < min_cost:
-                            min_cost = cost
-                            best_p_mid = p_mid
-                            best_p_idx = p_idx
-                if best_p_idx != -1:
-                    used_pauses.add(best_p_idx)
-                raw_cuts.append(round(best_p_mid, 3))
-
-        raw_cuts.sort()
-        raw_cuts.append(round(audio_duration, 3))
-
-        # 4. Construct output timeline
-        timeline = []
-        motion_types = ["zoom_in", "zoom_out", "pan_left", "pan_right", "zoom_top_left", "zoom_bottom_right"]
-        cur_start = 0.0
-        for i in range(num_images):
-            cur_end = raw_cuts[i]
-            dur = round(max(0.6, cur_end - cur_start), 3)
-            img_p = images[i]
-            timeline.append({
-                "id": i,
-                "image_path": img_p,
-                "image_name": os.path.basename(img_p),
-                "script_line": beats[i] if i < len(beats) else f"Scene {i+1}",
-                "start": round(cur_start, 3),
-                "end": round(cur_start + dur, 3),
-                "duration": dur,
-                "motion": motion_types[i % len(motion_types)]
-            })
-            cur_start += dur
-
-        if timeline:
-            diff = round(audio_duration - timeline[-1]["end"], 3)
-            timeline[-1]["end"] = round(audio_duration, 3)
-            timeline[-1]["duration"] = round(timeline[-1]["duration"] + diff, 3)
-
-        return timeline
-
-    def _build_filter(self, motion, dur, frames, width, height, fps):
-        if motion == "zoom_in":
-            return f"scale=8000:-1,zoompan=z='min(zoom+0.0010,1.10)':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps={fps}"
-        elif motion == "zoom_out":
-            return f"scale=8000:-1,zoompan=z='if(lte(zoom,1.0),1.10,max(1.001,zoom-0.0010))':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps={fps}"
-        elif motion == "pan_left":
-            return f"scale=8000:-1,zoompan=z='1.06':x='min((it/{dur})*(iw-iw/zoom),iw-iw/zoom)':y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps={fps}"
-        elif motion == "pan_right":
-            return f"scale=8000:-1,zoompan=z='1.06':x='max(iw-iw/zoom-(it/{dur})*(iw-iw/zoom),0)':y='ih/2-(ih/zoom/2)':d={frames}:s={width}x{height}:fps={fps}"
-        elif motion == "zoom_top_left":
-            return f"scale=8000:-1,zoompan=z='min(zoom+0.0008,1.08)':x='0':y='0':d={frames}:s={width}x{height}:fps={fps}"
-        elif motion == "zoom_bottom_right":
-            return f"scale=8000:-1,zoompan=z='min(zoom+0.0008,1.08)':x='iw-iw/zoom':y='ih-ih/zoom':d={frames}:s={width}x{height}:fps={fps}"
-        else:
-            return f"scale={width}:{height},fps={fps}"
-
-    def render_clip(self, item, width, height, fps, output_path):
-        dur = item["duration"]
-        frames = max(1, int(dur * fps))
-        vf = self._build_filter(item.get("motion", "zoom_in"), dur, frames, width, height, fps)
-        
-        cmd = [
-            'ffmpeg', '-y', '-loop', '1', '-i', item["image_path"],
-            '-vf', vf,
-            '-t', f"{dur:.4f}",
-            '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '21',
-            '-pix_fmt', 'yuv420p',
-            output_path
-        ]
-        res = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
-        if res.returncode != 0:
-            raise RuntimeError(f"FFmpeg error on {item['image_name']}: {res.stderr[:200]}")
+            cmd += ["-b:v", f"{int(width*height*fps*(36-quality)/120)}"]
+        cmd += ["-pix_fmt", "yuv420p", output_path]
+        if item["motion"] == "parallax":
+            from cinema import render_depth
+            render_depth(cmd, item["image_path"], width, height, fps, frames)
+            return output_path
+        result = subprocess.run(cmd, capture_output=True)
+        if result.returncode:
+            raise RuntimeError(result.stderr.decode(errors="replace")[-600:])
         return output_path
 
-    def render_video(self, timeline, audio_path, output_filename, width=1376, height=768, fps=30, max_workers=4, progress_cb=None):
-        session_temp = os.path.join(self.temp_dir, f"job_{int(time.time())}")
-        os.makedirs(session_temp, exist_ok=True)
-        
-        clip_paths = []
-        total_clips = len(timeline)
-        
-        tasks = []
-        for item in timeline:
-            clip_file = os.path.join(session_temp, f"clip_{item['id']:04d}.mp4")
-            clip_paths.append(clip_file)
-            tasks.append((item, clip_file))
-            
-        completed = 0
-        if progress_cb:
-            progress_cb(0, f"Starting render for {total_clips} speech-aligned clips...")
+    def render_video(self, timeline, audio_path, output_filename, width=1376, height=768, fps=30,
+                     max_workers=4, progress_cb=None, options=None, cancel=None):
+        import hashlib
+        from pathlib import Path
+        from automatic import srt
+        options = options or {}
+        ffmpeg = media_tool("ffmpeg")
+        encoder = "libx264"
+        if options.get("gpu"):
+            for candidate in ["h264_nvenc", "h264_qsv", "h264_amf"]:
+                probe = [ffmpeg, "-v", "error", "-f", "lavfi", "-i", f"color=s={width}x{height}",
+                         "-frames:v", "1", "-c:v", candidate, "-f", "null", "-"]
+                if subprocess.run(probe, capture_output=True).returncode == 0:
+                    encoder = candidate
+                    break
+        quality = options.get("quality", 20)
+        folder = Path(self.temp_dir).resolve() / "resume"
+        folder.mkdir(exist_ok=True)
+        def check():
+            if cancel and cancel.is_set():
+                raise RuntimeError("Cancelled. Start again to reuse finished scenes.")
 
-        def _worker(task):
-            item, out = task
-            self.render_clip(item, width, height, fps, out)
-            return item["id"]
+        def worker(index):
+            check()
+            item = dict(timeline[index])
+            if index and item.get("transition") == "cross_dissolve":
+                item["previous"] = timeline[index-1]["image_path"]
+            stamps = [os.stat(item[k]).st_mtime_ns for k in ("image_path", "previous") if k in item]
+            key = repr((item, stamps, width, height, fps, encoder, quality))
+            path = folder / (hashlib.sha256(key.encode()).hexdigest()+".mp4")
+            if not path.exists():
+                temp = path.with_suffix(".partial.mp4")
+                self.render_clip(item, width, height, fps, str(temp), encoder, quality)
+                os.replace(temp, path)
+            return index, path
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
-            futures = [executor.submit(_worker, t) for t in tasks]
-            for future in concurrent.futures.as_completed(futures):
-                future.result()
-                completed += 1
-                pct = int((completed / total_clips) * 85)
+        paths = [None]*len(timeline)
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(max_workers, 4)) as pool:
+            jobs = [pool.submit(worker, i) for i in range(len(paths))]
+            for count, future in enumerate(concurrent.futures.as_completed(jobs), 1):
+                index, paths[index] = future.result()
                 if progress_cb:
-                    progress_cb(pct, f"Rendered {completed}/{total_clips} animated clips...")
-
+                    progress_cb(int(count*85/len(paths)), f"{encoder} | {count}/{len(paths)} scenes")
+        check()
+        manifest = folder / "concat.txt"
+        manifest.write_text("".join(f"file '{path.name}'\n" for path in paths), encoding="utf-8")
+        duration = timeline[-1]["end"]
+        output = Path(self.output_dir).resolve()/output_filename
+        cmd = [ffmpeg, "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", manifest,
+               "-i", os.path.abspath(audio_path)]
+        voice = "afftdn=nf=-25," if options.get("denoise") else ""
+        filters = f"[1:a]{voice}dynaudnorm=f=200:g=7,volume={float(options.get('voice_gain', 1))},apad=whole_dur={duration}[voice]"
+        audio = "voice"
+        music = options.get("music")
+        if not music and options.get("score", "off") != "off":
+            from cinema import choose_music, soundtrack
+            mood = options["score"]
+            if mood == "auto":
+                mood = choose_music(timeline[0].get("style"), timeline)
+            music = soundtrack(mood)
+        if music:
+            cmd += ["-stream_loop", "-1", "-i", os.path.abspath(music)]
+            filters += (f";[2:a]volume={float(options['volume'])},afade=in:d=1,"
+                        f"afade=out:st={max(0,duration-2)}:d=2[bed];[voice]asplit[v][key];"
+                        "[bed][key]sidechaincompress=threshold=0.025:ratio=6[duck];"
+                        "[v][duck]amix=duration=first:normalize=0[mix]")
+            audio = "mix"
+        if options.get("effects") and len(timeline)>1:
+            effects = []
+            for i, scene in enumerate(timeline[1:]):
+                delay = round(scene["start"]*1000)
+                filters += f";anoisesrc=d=0.22:c=pink:a=.1,afade=out:d=0.22,adelay={delay}:all=1[fx{i}]"
+                effects.append(f"[fx{i}]")
+            filters += f";[{audio}]{''.join(effects)}amix=inputs={len(timeline)}:duration=first:normalize=0[sound]"
+            audio = "sound"
+        extra_inputs = 3 if music else 2
+        extra_labels = []
+        for track in options.get("tracks", []):
+            if track["muted"] or track["start"] >= duration:
+                continue
+            label = f"layer{extra_inputs}"
+            cmd += ["-ss", str(track["offset"]), "-t", str(track["length"]), "-i", track["path"]]
+            fade = min(track["fade"], track["length"]/2)
+            filters += (f";[{extra_inputs}:a]asetpts=PTS-STARTPTS,volume={track['gain']},"
+                        f"afade=in:d={fade},afade=out:st={track['length']-fade}:d={fade},"
+                        f"adelay={round(track['start']*1000)}:all=1[{label}]")
+            extra_inputs += 1
+            extra_labels.append(f"[{label}]")
+        if extra_labels:
+            filters += (f";[{audio}]{''.join(extra_labels)}amix=inputs={len(extra_labels)+1}:"
+                        "duration=first:normalize=0,alimiter=limit=0.95:latency=1[layers]")
+            audio = "layers"
+        video = "0:v"
+        for layer in options.get("overlays", []):
+            if layer["muted"] or layer["start"] >= duration:
+                continue
+            cmd += ["-i", layer["path"]]
+            scale = max(2, round(width*layer["size"]/100))
+            start = layer["start"]
+            end = start + layer["length"]
+            filters += (f";[{extra_inputs}:v]scale={scale}:{height}:force_original_aspect_ratio=decrease,"
+                        f"format=rgba,colorchannelmixer=aa={layer['opacity']}[art{extra_inputs}];"
+                        f"[{video}][art{extra_inputs}]overlay=x=(W-w)*{layer['x']/100}:y=(H-h)*{layer['y']/100}:"
+                        f"enable='between(t,{start},{end})'[picture{extra_inputs}]")
+            video = f"picture{extra_inputs}"
+            extra_inputs += 1
+        captions = srt(timeline)
+        if options.get("subtitles") and captions:
+            (folder/"captions.srt").write_text(captions, encoding="utf-8")
+            font = options.get("font", "Nirmala UI")
+            if font not in ("Nirmala UI", "Mangal", "Arial"):
+                font = "Nirmala UI"
+            color = options.get("color", "#ffffff")
+            bgr = int(color[5:7]+color[3:5]+color[1:3], 16)
+            position = int(options.get("position", 2))
+            style = f"FontName={font},Alignment={position},PrimaryColour=&H{bgr:06X},FontSize=19,Outline=2,MarginV=24"
+            filters += f";[{video}]subtitles=captions.srt:force_style='{style}'[captioned]"
+            video = "captioned"
+        mark = options.get("watermark")
+        if mark and mark["enabled"]:
+            from branding import make_logo_clip
+            logo = make_logo_clip(ffmpeg, mark, width, height, fps, folder)
+            if mark["motion"] != "still":
+                cmd += ["-stream_loop", "-1"]
+            cmd += ["-i", str(logo)]
+            filters += (f";[{video}][{extra_inputs}:v]overlay=x=(W-w)*{mark['x']/100}:"
+                        f"y=(H-h)*{mark['y']/100}:eof_action=repeat[branded]")
+            video = "branded"
+        cmd += ["-filter_complex", filters, "-map", "0:v" if video == "0:v" else f"[{video}]", "-map", f"[{audio}]"]
+        if video != "0:v":
+            cmd += [
+                    "-c:v", "libx264", "-preset", "veryfast", "-crf", str(quality)]
+        else:
+            cmd += ["-c:v", "copy"]
+        cmd += ["-t", str(duration), "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", output]
         if progress_cb:
-            progress_cb(90, "Stitching clips and muxing audio...")
-            
-        concat_txt = os.path.join(session_temp, "concat.txt")
-        with open(concat_txt, "w", encoding="utf-8") as f:
-            for p in clip_paths:
-                f.write(f"file '{p}'\n")
-
-        output_path = os.path.join(self.output_dir, output_filename)
-        total_dur = sum(item["duration"] for item in timeline)
-
-        mux_cmd = [
-            'ffmpeg', '-y',
-            '-f', 'concat', '-safe', '0', '-i', concat_txt,
-            '-ss', '0', '-t', f"{total_dur:.4f}", '-i', audio_path,
-            '-c:v', 'copy',
-            '-c:a', 'aac', '-b:a', '192k',
-            '-shortest',
-            output_path
-        ]
-        
-        res = subprocess.run(mux_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        if res.returncode != 0:
-            raise RuntimeError(f"Concatenation error: {res.stderr[:300]}")
-
-        shutil.rmtree(session_temp, ignore_errors=True)
-        
-        if progress_cb:
-            progress_cb(100, f"Video render complete: {output_filename}")
-            
-        return output_path
+            progress_cb(90, "Mixing audio and finishing video")
+        with subprocess.Popen(cmd, cwd=folder, stderr=subprocess.PIPE) as process:
+            while True:
+                try:
+                    _, errors = process.communicate(timeout=1)
+                    break
+                except subprocess.TimeoutExpired:
+                    if cancel and cancel.is_set():
+                        process.kill()
+                        process.wait()
+                        output.unlink(missing_ok=True)
+                        check()
+        if process.returncode:
+            output.unlink(missing_ok=True)
+            raise RuntimeError(errors.decode(errors="replace")[-700:])
+        for path in paths:
+            path.unlink(missing_ok=True)
+        return str(output)

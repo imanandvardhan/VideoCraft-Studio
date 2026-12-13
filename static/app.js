@@ -62,7 +62,6 @@ const imgDropzone = document.getElementById('imgDropzone');
 const fileInputImages = document.getElementById('fileInputImages');
 const imgStatusBadge = document.getElementById('imgStatusBadge');
 const imgStatusText = document.getElementById('imgStatusText');
-const chipDemoImages = document.getElementById('chipDemoImages');
 
 const tabAudioPath = document.getElementById('tabAudioPath');
 const tabAudioUpload = document.getElementById('tabAudioUpload');
@@ -73,7 +72,6 @@ const audioDropzone = document.getElementById('audioDropzone');
 const fileInputAudio = document.getElementById('fileInputAudio');
 const audioStatusBadge = document.getElementById('audioStatusBadge');
 const audioStatusText = document.getElementById('audioStatusText');
-const chipDemoAudio = document.getElementById('chipDemoAudio');
 
 const tabScriptPath = document.getElementById('tabScriptPath');
 const tabScriptText = document.getElementById('tabScriptText');
@@ -83,10 +81,8 @@ const inputScriptFile = document.getElementById('inputScriptFile');
 const textareaScript = document.getElementById('textareaScript');
 const scriptStatusBadge = document.getElementById('scriptStatusBadge');
 const scriptStatusText = document.getElementById('scriptStatusText');
-const chipDemoScript = document.getElementById('chipDemoScript');
 
 const btnAnalyzeAndBuild = document.getElementById('btnAnalyzeAndBuild');
-const btnQuickDemo = document.getElementById('btnQuickDemo');
 const syncProgressWrap = document.getElementById('syncProgressWrap');
 const syncProgressText = document.getElementById('syncProgressText');
 const syncProgressPct = document.getElementById('syncProgressPct');
@@ -149,7 +145,7 @@ const exportModal = document.getElementById('exportModal');
 const btnCloseExportModal = document.getElementById('btnCloseExportModal');
 const selectResolution = document.getElementById('selectResolution');
 const selectFps = document.getElementById('selectFps');
-const selectQuality = document.getElementById('selectQuality');
+
 const selectWorkers = document.getElementById('selectWorkers');
 const btnRenderPreview = document.getElementById('btnRenderPreview');
 const btnRenderFull = document.getElementById('btnRenderFull');
@@ -175,7 +171,6 @@ const imagePoolGrid = document.getElementById('imagePoolGrid');
 document.addEventListener('DOMContentLoaded', () => {
   setupTabs();
   setupDropzones();
-  setupChips();
   setupValidationListeners();
   setupActionButtons();
   setupAudioEvents();
@@ -308,22 +303,6 @@ function setupDropzones() {
   });
 }
 
-// Preset Chips
-function setupChips() {
-  chipDemoImages.addEventListener('click', () => {
-    inputImgFolder.value = 'd:\\Antigravity\\AntiG_Down\\images';
-    updateStatusBadges();
-  });
-  chipDemoAudio.addEventListener('click', () => {
-    inputAudioFile.value = 'd:\\Antigravity\\AntiG_Down\\voiceover.mp3';
-    updateStatusBadges();
-  });
-  chipDemoScript.addEventListener('click', () => {
-    inputScriptFile.value = 'd:\\Antigravity\\AntiG_Down\\transcribe.txt';
-    updateStatusBadges();
-  });
-}
-
 function setupValidationListeners() {
   inputImgFolder.addEventListener('input', updateStatusBadges);
   inputAudioFile.addEventListener('input', updateStatusBadges);
@@ -336,7 +315,7 @@ function updateStatusBadges() {
   const hasImgUpload = inputModes.images === 'upload' && uploadedFiles.images.length > 0;
   if (hasImgFolder) {
     imgStatusBadge.className = 'file-status-badge ready';
-    imgStatusText.innerHTML = `✅ Folder ready: <strong>${escapeHtml(inputImgFolder.value.trim().split('\\').pop() || 'folder')}</strong>`;
+    imgStatusText.innerHTML = `✅ Folder path entered: <strong>${escapeHtml(inputImgFolder.value.trim().split('\\').pop() || 'folder')}</strong>`;
   } else if (hasImgUpload) {
     imgStatusBadge.className = 'file-status-badge ready';
     imgStatusText.innerHTML = `✅ ${uploadedFiles.images.length} images selected`;
@@ -349,7 +328,7 @@ function updateStatusBadges() {
   const hasAudioUpload = inputModes.audio === 'upload' && uploadedFiles.audio !== null;
   if (hasAudioPath) {
     audioStatusBadge.className = 'file-status-badge ready';
-    audioStatusText.innerHTML = `✅ Audio ready: <strong>${escapeHtml(inputAudioFile.value.trim().split('\\').pop() || 'audio')}</strong>`;
+    audioStatusText.innerHTML = `✅ Audio path entered: <strong>${escapeHtml(inputAudioFile.value.trim().split('\\').pop() || 'audio')}</strong>`;
   } else if (hasAudioUpload) {
     audioStatusBadge.className = 'file-status-badge ready';
     audioStatusText.innerHTML = `✅ Audio: <strong>${escapeHtml(uploadedFiles.audio.name)}</strong>`;
@@ -375,7 +354,6 @@ function updateStatusBadges() {
 // Action Buttons
 function setupActionButtons() {
   btnAnalyzeAndBuild.addEventListener('click', handleAnalyzeAndBuild);
-  btnQuickDemo.addEventListener('click', handleQuickDemo);
   btnResetProject.addEventListener('click', handleReset);
   btnTopPreview.addEventListener('click', () => {
     openExportModal();
@@ -450,7 +428,10 @@ async function checkInitialServerState() {
   try {
     const res = await fetch('/api/state');
     const data = await res.json();
+    document.getElementById('engineStatusText').textContent =
+      data.engine_ready ? 'FFmpeg Engine Ready' : 'FFmpeg or FFprobe Missing';
     if (data.timeline_count > 0 && data.audio_loaded) {
+      projectKey = data.key;
       const timeRes = await fetch('/api/timeline');
       currentTimeline = await timeRes.json();
       audioDuration = data.audio_duration;
@@ -461,17 +442,30 @@ async function checkInitialServerState() {
     }
   } catch (err) {
     console.warn("Server state check error:", err);
+    document.getElementById('engineStatusText').textContent = 'Server Unavailable';
     showMediaSelector();
   }
 }
 
-async function handleAnalyzeAndBuild() {
+async function readAnalysisResponse(response) {
+  if (response.ok) return response.json();
+
+  const error = await response.json().catch(() => null);
+  const detail = error?.detail;
+  const message = Array.isArray(detail)
+    ? detail.map(item => item.msg).filter(Boolean).join(' ')
+    : typeof detail === 'string' ? detail : detail?.message;
+  throw new Error(message || `The server could not analyze the media (HTTP ${response.status}). Check the server console for details.`);
+}
+
+async function handleAnalyzeAndBuild(event) {
+  const autoExport = event.currentTarget === btnAnalyzeAndBuild;
   const isImgFolder = inputModes.images === 'folder';
   const isAudioPath = inputModes.audio === 'path';
   const imgPath = inputImgFolder.value.trim();
   const audioPath = inputAudioFile.value.trim();
-  const scriptPath = inputScriptFile.value.trim();
-  const scriptText = textareaScript.value.trim();
+  const scriptPath = inputModes.script === 'path' ? inputScriptFile.value.trim() : '';
+  const scriptText = inputModes.script === 'text' ? textareaScript.value.trim() : '';
 
   if (isImgFolder && !imgPath) {
     alert("Please enter the Images Directory path or switch to Upload Files.");
@@ -490,6 +484,7 @@ async function handleAnalyzeAndBuild() {
     return;
   }
 
+  field('editFirst').disabled = true;
   btnAnalyzeAndBuild.disabled = true;
   updateStepper('analyze');
   syncProgressWrap.style.display = 'flex';
@@ -497,45 +492,42 @@ async function handleAnalyzeAndBuild() {
   syncProgressPct.innerText = "15%";
   syncProgressFill.style.width = "15%";
 
+  const progressTimer = setTimeout(() => {
+    syncProgressPct.innerText = "45%";
+    syncProgressFill.style.width = "45%";
+    syncProgressText.innerText = "Analyzing images and speech locally. First transcription can take several minutes.";
+  }, 600);
+
   try {
-    let result = null;
-
+    let response;
     if (isImgFolder && isAudioPath) {
-      setTimeout(() => {
-        syncProgressPct.innerText = "45%";
-        syncProgressFill.style.width = "45%";
-        syncProgressText.innerText = "Aligning transcript beats to natural speech pause boundaries...";
-      }, 600);
-
-      const res = await fetch('/api/analyze-paths', {
+      response = await fetch('/api/analyze-paths', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          images_folder: imgPath,
+          ...autoSettings(), images_folder: imgPath,
           audio_path: audioPath,
           transcript_path: scriptPath || null,
           transcript_text: scriptText || null
         })
       });
-      result = await res.json();
-      if (!res.ok) throw new Error(result.detail || "Analysis failed.");
     } else {
       const formData = new FormData();
-      formData.append('audio', uploadedFiles.audio);
-      uploadedFiles.images.forEach(img => formData.append('images', img));
-      if (inputModes.script === 'text' && scriptText) {
-        formData.append('transcript_text', scriptText);
-      } else if (uploadedFiles.script) {
-        formData.append('transcript', uploadedFiles.script);
-      }
+      for (const [key, value] of Object.entries(autoSettings())) formData.append(key, value);
+      if (isAudioPath) formData.append('audio_path', audioPath);
+      else formData.append('audio', uploadedFiles.audio);
+      if (isImgFolder) formData.append('images_folder', imgPath);
+      else uploadedFiles.images.forEach(img => formData.append('images', img));
+      if (scriptText) formData.append('transcript_text', scriptText);
+      if (scriptPath) formData.append('transcript_path', scriptPath);
 
-      const res = await fetch('/api/upload', {
+      response = await fetch('/api/upload', {
         method: 'POST',
         body: formData
       });
-      result = await res.json();
-      if (!res.ok) throw new Error(result.detail || "Upload analysis failed.");
     }
+    const result = await readAnalysisResponse(response);
+    clearTimeout(progressTimer);
 
     syncProgressPct.innerText = "100%";
     syncProgressFill.style.width = "100%";
@@ -547,65 +539,37 @@ async function handleAnalyzeAndBuild() {
     redoStack.length = 0;
     updateUndoRedoUI();
 
-    setTimeout(() => {
-      displayStudioDashboard(result.audio_duration, result.timeline);
-      fetchImagesPool();
-    }, 400);
+    projectKey = result.key;
+    applyMix(brandingSettings());
+    displayStudioDashboard(result.audio_duration, result.timeline, false);
+    fetchImagesPool();
+    if (autoExport) {
+      openExportModal();
+      await startRender(false);
+    } else {
+      await saveTimelineToServer();
+    }
 
   } catch (err) {
     alert("Analysis Error: " + err.message);
     updateStepper('import');
   } finally {
+    clearTimeout(progressTimer);
+    field('editFirst').disabled = false;
     btnAnalyzeAndBuild.disabled = false;
     syncProgressWrap.style.display = 'none';
   }
 }
 
-async function handleQuickDemo() {
-  btnQuickDemo.disabled = true;
-  updateStepper('analyze');
-  syncProgressWrap.style.display = 'flex';
-  syncProgressText.innerText = "Loading demo voiceover, images & transcript...";
-  syncProgressPct.innerText = "30%";
-  syncProgressFill.style.width = "30%";
-
-  try {
-    const res = await fetch('/api/quick-load', { method: 'POST' });
-    const data = await res.json();
-    if (!res.ok) throw new Error(data.detail || "Demo load failed.");
-
-    syncProgressPct.innerText = "100%";
-    syncProgressFill.style.width = "100%";
-    syncProgressText.innerText = "200 scenes speech-synchronized!";
-
-    currentTimeline = data.timeline;
-    audioDuration = data.audio_duration;
-    historyStack.length = 0;
-    redoStack.length = 0;
-    updateUndoRedoUI();
-
-    setTimeout(() => {
-      displayStudioDashboard(data.audio_duration, data.timeline);
-      fetchImagesPool();
-    }, 350);
-
-  } catch (err) {
-    alert("Quick Demo Error: " + err.message);
-    updateStepper('import');
-  } finally {
-    btnQuickDemo.disabled = false;
-    syncProgressWrap.style.display = 'none';
-  }
-}
-
 async function handleReset() {
-  if (confirm("Reset current project files and return to importer?")) {
+  if (confirm("Close this project? You can reopen it from Projects.")) {
     try {
       await fetch('/api/reset', { method: 'POST' });
     } catch (err) {
       console.warn("Reset error:", err);
     }
     currentTimeline = [];
+    projectKey = null;
     audioDuration = 0;
     uploadedFiles.images = [];
     uploadedFiles.audio = null;
@@ -619,6 +583,7 @@ async function handleReset() {
 }
 
 function showMediaSelector() {
+  placeBrandPanel(false);
   mediaSelectorSection.style.display = 'block';
   studioDashboard.style.display = 'none';
   btnResetProject.style.display = 'none';
@@ -631,6 +596,7 @@ function showMediaSelector() {
 }
 
 function showStudioDashboard() {
+  placeBrandPanel(true);
   mediaSelectorSection.style.display = 'none';
   studioDashboard.style.display = 'flex';
   btnResetProject.style.display = 'inline-flex';
@@ -640,7 +606,7 @@ function showStudioDashboard() {
   updateStepper('edit');
 }
 
-function displayStudioDashboard(duration, timeline) {
+function displayStudioDashboard(duration, timeline, restoreMix = true) {
   showStudioDashboard();
   audioDuration = duration || (timeline.length > 0 ? timeline[timeline.length - 1].end : 0);
   
@@ -652,6 +618,7 @@ function displayStudioDashboard(duration, timeline) {
   storyboardCount.innerText = `${timeline.length} Scenes`;
   totalTimeDisplay.innerText = formatTime(audioDuration);
 
+  loadStudio(restoreMix);
   // Setup Audio Source
   voiceoverAudio.src = `/api/audio?t=${Date.now()}`;
   voiceoverAudio.load();
@@ -822,7 +789,7 @@ function drawWaveform() {
   ctx.fillStyle = 'rgba(255, 255, 255, 0.02)';
   ctx.fillRect(0, 0, width, height);
 
-  // Simulated natural voice waveform with speech bursts & pause dips
+
   const numBars = Math.floor(width / 3.5);
   const barWidth = 2.2;
   const centerY = height / 2;
@@ -835,26 +802,8 @@ function drawWaveform() {
 
   for (let i = 0; i < numBars; i++) {
     const x = i * 3.5 + 1;
-    const t = (i / numBars) * audioDuration;
-    
-    // Check if t is near any scene cut boundary (silence/pause)
-    let isNearPause = false;
-    for (let s of currentTimeline) {
-      if (Math.abs(t - s.start) < 0.25 || Math.abs(t - s.end) < 0.25) {
-        isNearPause = true;
-        break;
-      }
-    }
-
-    // Dynamic wave amplitude
-    let amp;
-    if (isNearPause) {
-      amp = 2 + Math.random() * 3;
-    } else {
-      const harmonic = Math.sin(i * 0.18) * 0.4 + Math.sin(i * 0.05) * 0.3 + 0.5;
-      amp = 4 + (harmonic * 12) + (Math.random() * 6);
-    }
-
+    const peak = waveformData[Math.floor(i / numBars * waveformData.length)] || 0;
+    const amp = Math.max(1, Math.min(height, peak * height * 4));
     const y = centerY - amp / 2;
     ctx.beginPath();
     ctx.roundRect(x, y, barWidth, amp, [1.5]);
@@ -878,6 +827,7 @@ function renderTimelineBlocks() {
     numSpan.className = 'block-num';
     numSpan.innerText = `${idx + 1}`;
     block.appendChild(numSpan);
+    addTrimHandle(block, idx);
 
     block.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -949,7 +899,7 @@ function renderStoryboard() {
           <span class="row-title" title="${escapeHtml(item.image_name)}">${escapeHtml(item.image_name)}</span>
           <span class="row-duration">${item.duration.toFixed(1)}s</span>
           <span class="row-motion-pill">${formatMotionLabel(item.motion)}</span>
-          <span class="row-match-pill ${ai.badge}">${ai.score}% ✓</span>
+          <span class="row-match-pill ${ai.badge}">${ai.score}</span>
         </div>
         <div class="row-script-beat" title="${escapeHtml(scriptBeat)}">"${escapeHtml(scriptBeat)}"</div>
       </div>
@@ -1008,6 +958,7 @@ function updateActiveStoryboardRow(idx) {
 }
 
 function reorderScenes(fromIdx, toIdx) {
+  if (currentTimeline.slice(Math.min(fromIdx,toIdx), Math.max(fromIdx,toIdx)+1).some(scene => scene.locked)) return;
   pushHistory();
   const moved = currentTimeline.splice(fromIdx, 1)[0];
   currentTimeline.splice(toIdx, 0, moved);
@@ -1027,6 +978,9 @@ function selectScene(idx, seekAudio = false) {
   selectedIdx = idx;
   const scene = currentTimeline[idx];
 
+  updateLock(scene);
+  showDepth(scene);
+  field("matchNote").textContent = "";
   // Update Preview Screen
   previewSceneBadge.innerText = `#${String(idx + 1).padStart(3, '0')}`;
   previewMotionBadge.innerText = formatMotionLabel(scene.motion);
@@ -1050,7 +1004,7 @@ function selectScene(idx, seekAudio = false) {
 
   const ai = calculateAiScore(scene);
   aiMatchScoreText.className = `ai-match-badge ${ai.badge}`;
-  aiMatchScoreText.innerText = `${ai.score}% ✓`;
+  aiMatchScoreText.innerText = `${ai.score}`;
   aiMatchDesc.innerText = ai.desc;
 
   inspectScriptText.value = scene.script_line || '';
@@ -1084,7 +1038,14 @@ function setupInspectorEvents() {
     e.target.value = newDur.toFixed(2);
 
     pushHistory();
-    currentTimeline[selectedIdx].duration = newDur;
+    const current = currentTimeline[selectedIdx];
+    const neighbor = currentTimeline[selectedIdx+1] || currentTimeline[selectedIdx-1];
+    if (!neighbor || neighbor.locked || neighbor.duration+current.duration-newDur < 0.25) {
+      e.target.value = current.duration;
+      return alert('Leave at least 0.25s for an unlocked adjacent scene.');
+    }
+    neighbor.duration = round3(neighbor.duration+current.duration-newDur);
+    current.duration = newDur;
     recalculateTimelineTimings();
     inspectTimeRangeDisplay.innerText = `${currentTimeline[selectedIdx].start.toFixed(2)}s → ${currentTimeline[selectedIdx].end.toFixed(2)}s`;
     renderTimelineBlocks();
@@ -1097,12 +1058,13 @@ function setupInspectorEvents() {
     const newMotion = e.target.value;
     pushHistory();
     currentTimeline[selectedIdx].motion = newMotion;
+    showDepth(currentTimeline[selectedIdx]);
     previewMotionBadge.innerText = formatMotionLabel(newMotion);
     previewImage.className = 'preview-img';
     void previewImage.offsetWidth;
     previewImage.className = `preview-img motion-${newMotion}`;
     renderStoryboard();
-    syncSingleItemUpdate(selectedIdx, { motion: newMotion });
+    saveTimelineToServer();
   });
 
   // Transition Select
@@ -1116,11 +1078,14 @@ function setupInspectorEvents() {
   // Script text edit
   let scriptDebounce = null;
   inspectScriptText.addEventListener('input', (e) => {
+    if (!scriptDebounce) pushHistory();
     const newText = e.target.value;
+    currentTimeline[selectedIdx].words = [];
     currentTimeline[selectedIdx].script_line = newText;
     previewSubtitleText.innerText = newText ? `"${newText}"` : '';
     clearTimeout(scriptDebounce);
     scriptDebounce = setTimeout(() => {
+      scriptDebounce = null;
       renderStoryboard();
       saveTimelineToServer();
     }, 600);
@@ -1134,6 +1099,9 @@ function setupInspectorEvents() {
     }
     if (confirm(`Delete Scene #${selectedIdx + 1}? Timing will automatically recalculate.`)) {
       pushHistory();
+      const neighbor = currentTimeline[selectedIdx + 1] || currentTimeline[selectedIdx - 1];
+      if (neighbor.locked) return alert('Unlock the adjacent scene first.');
+      neighbor.duration = round3(neighbor.duration + currentTimeline[selectedIdx].duration);
       currentTimeline.splice(selectedIdx, 1);
       recalculateTimelineTimings();
       if (selectedIdx >= currentTimeline.length) selectedIdx = currentTimeline.length - 1;
@@ -1157,6 +1125,7 @@ function recalculateTimelineTimings() {
   let cur = 0.0;
   currentTimeline.forEach((item, idx) => {
     item.id = idx;
+    if (item.start !== round3(cur) || item.end !== round3(cur + item.duration)) item.words = [];
     item.start = round3(cur);
     item.end = round3(cur + item.duration);
     cur += item.duration;
@@ -1172,34 +1141,25 @@ function recalculateTimelineTimings() {
   drawWaveform();
 }
 
-async function saveTimelineToServer() {
-  try {
-    await fetch('/api/timeline/save', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ timeline: currentTimeline })
-    });
-  } catch (err) {
-    console.error("Failed to save full timeline:", err);
-  }
+function saveTimelineToServer() {
+  if (!projectKey || !currentTimeline.length) return Promise.resolve(false);
+  const body = JSON.stringify({timeline: currentTimeline, key: projectKey, mix: mixerState()});
+  saveQueue = saveQueue.then(async () => {
+    try {
+      const response = await fetch('/api/timeline/save', {
+        method: 'POST', headers: {'Content-Type':'application/json'}, body
+      });
+      await readAnalysisResponse(response);
+      field('saveStatus').textContent = 'Saved';
+      return true;
+    } catch (error) {
+      field('saveStatus').textContent = error.message;
+      return false;
+    }
+  });
+  return saveQueue;
 }
 
-async function syncSingleItemUpdate(sceneIdx, fields) {
-  try {
-    await fetch('/api/timeline/update', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([{ id: currentTimeline[sceneIdx].id, ...fields }])
-    });
-  } catch (err) {
-    console.error("Failed to sync item update:", err);
-  }
-}
-
-
-// ==========================================
-// AI Image Suggestion & Replace Modal
-// ==========================================
 function setupModals() {
   // Export Modal
   btnCloseExportModal.addEventListener('click', closeExportModal);
@@ -1239,6 +1199,7 @@ function openImagePickerModal() {
 }
 
 function closeImagePickerModal() {
+  pickingOverlay = false;
   imagePickerModal.style.display = 'none';
 }
 
@@ -1259,7 +1220,7 @@ function renderImagePoolGrid() {
       if (nameLower.includes(kw)) score += 12;
     });
 
-    const isRecommended = score > 80;
+    const isRecommended = currentScene.matches?.slice(0,3).includes(imgObj.filename);
 
     card.innerHTML = `
       <img src="${imgObj.url}" alt="${imgObj.filename}" loading="lazy">
@@ -1268,7 +1229,8 @@ function renderImagePoolGrid() {
     `;
 
     card.addEventListener('click', () => {
-      replaceSceneImage(selectedIdx, imgObj.filename);
+      if (pickingOverlay) addOverlay(imgObj.filename);
+      else replaceSceneImage(selectedIdx, imgObj.filename);
       closeImagePickerModal();
     });
 
@@ -1285,40 +1247,29 @@ function replaceSceneImage(sceneIdx, filename) {
   saveTimelineToServer();
 }
 
-function runAiImageSuggestionForScene(sceneIdx) {
+async function runAiImageSuggestionForScene(sceneIdx) {
   const scene = currentTimeline[sceneIdx];
-  const scriptWords = (scene.script_line || '').toLowerCase().split(/\W+/).filter(w => w.length > 3);
-
-  let bestImg = null;
-  let bestScore = -1;
-
-  availableImagesPool.forEach(img => {
-    const name = img.filename.toLowerCase();
-    let score = 0;
-    scriptWords.forEach(kw => {
-      if (name.includes(kw)) score += 20;
+  if (!scene || scene.locked) return;
+  const note = field('matchNote');
+  note.textContent = 'Comparing narration with image content…';
+  try {
+    const response = await fetch('/api/matches?text=' + encodeURIComponent(scene.script_line), {method:'POST'});
+    const names = await readAnalysisResponse(response);
+    if (scene !== currentTimeline[selectedIdx] || scene.locked) return;
+    const images = availableImagesPool.slice();
+    availableImagesPool.sort((a,b) => {
+      const rank = name => names.includes(name) ? names.indexOf(name) : names.length;
+      return rank(a.filename) - rank(b.filename);
     });
-    // Add random slight variation to break ties naturally
-    score += Math.random() * 5;
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestImg = img.filename;
-    }
-  });
-
-  if (bestImg) {
-    replaceSceneImage(sceneIdx, bestImg);
-    alert(`✨ AI Auto-Suggested & Applied "${bestImg}" based on script narration beat!`);
-  } else {
-    alert("AI scanned available images pool and confirmed current image is optimal.");
+    scene.matches = names;
+    openImagePickerModal();
+    availableImagesPool = images;
+    note.textContent = 'Closest matches first. Choose an image to replace this scene.';
+  } catch (err) {
+    note.textContent = err.message;
   }
 }
 
-
-// ==========================================
-// Undo / Redo System
-// ==========================================
 function setupUndoRedo() {
   btnUndo.addEventListener('click', undo);
   btnRedo.addEventListener('click', redo);
@@ -1326,7 +1277,7 @@ function setupUndoRedo() {
 }
 
 function pushHistory() {
-  const snapshot = JSON.stringify(currentTimeline);
+  const snapshot = JSON.stringify({timeline:currentTimeline,mix:mixerState()});
   historyStack.push(snapshot);
   if (historyStack.length > MAX_HISTORY) historyStack.shift();
   redoStack.length = 0; // clear redo on new action
@@ -1335,11 +1286,13 @@ function pushHistory() {
 
 function undo() {
   if (historyStack.length === 0) return;
-  const currentSnap = JSON.stringify(currentTimeline);
+  const currentSnap = JSON.stringify({timeline:currentTimeline,mix:mixerState()});
   redoStack.push(currentSnap);
 
   const prevSnap = historyStack.pop();
-  currentTimeline = JSON.parse(prevSnap);
+  const snapshot = JSON.parse(prevSnap);
+  currentTimeline = snapshot.timeline;
+  applyMix(snapshot.mix);
   recalculateTimelineTimings();
   selectScene(Math.min(selectedIdx, currentTimeline.length - 1), true);
   renderTimelineBlocks();
@@ -1350,11 +1303,13 @@ function undo() {
 
 function redo() {
   if (redoStack.length === 0) return;
-  const currentSnap = JSON.stringify(currentTimeline);
+  const currentSnap = JSON.stringify({timeline:currentTimeline,mix:mixerState()});
   historyStack.push(currentSnap);
 
   const nextSnap = redoStack.pop();
-  currentTimeline = JSON.parse(nextSnap);
+  const snapshot = JSON.parse(nextSnap);
+  currentTimeline = snapshot.timeline;
+  applyMix(snapshot.mix);
   recalculateTimelineTimings();
   selectScene(Math.min(selectedIdx, currentTimeline.length - 1), true);
   renderTimelineBlocks();
@@ -1421,6 +1376,7 @@ async function startRender(isPreview) {
     return;
   }
 
+  if (!await saveTimelineToServer()) return;
   const resolution = selectResolution.value;
   const fps = parseInt(selectFps.value);
   const workers = parseInt(selectWorkers.value);
@@ -1439,7 +1395,7 @@ async function startRender(isPreview) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        is_preview: isPreview,
+        ...exportSettings(isPreview), key: projectKey, is_preview: isPreview,
         preview_count: 10,
         resolution: resolution,
         fps: fps,
@@ -1485,7 +1441,13 @@ function startPolling() {
         btnRenderPreview.disabled = false;
         btnRenderFull.disabled = false;
 
-        savedFilePathText.innerText = `D:\\Antigravity\\AntiG_Down\\videocraft_studio\\outputs\\${job.output_video}`;
+        savedFilePathText.innerText = "outputs/" + job.output_video;
+        field('downloads').replaceChildren(...(job.outputs || []).map(name => {
+          const link = document.createElement('a');
+          link.href = '/api/download/' + name;
+          link.textContent = name.split('_')[1] + ' ';
+          return link;
+        }));
         btnDownloadVideo.href = `/api/download/${job.output_video}`;
         btnDownloadVideo.download = job.output_video;
 
@@ -1539,41 +1501,21 @@ function formatMotionLabel(motion) {
     case 'pan_right': return 'Pan Right';
     case 'zoom_top_left': return 'Zoom Top-Left';
     case 'zoom_bottom_right': return 'Zoom Bottom-Right';
+    case 'parallax': return '3D parallax';
+    case 'handheld': return 'Handheld';
     case 'cut': return 'Static Cut';
     default: return 'Zoom In';
   }
 }
 
 function calculateAiScore(scene) {
-  const dur = scene.duration;
-  let score = 95;
-  let needsReview = false;
-  let desc = "Optimal semantic alignment between visual elements and speech narration.";
-
-  if (dur < 2.0) {
-    score = 64;
-    needsReview = true;
-    desc = "Short speech segment (<2.0s). May feel fast-paced. Consider merging or extending.";
-  } else if (dur > 8.0) {
-    score = 82;
-    desc = "Extended narration beat (>8.0s). Smooth panning motion recommended.";
-  } else {
-    // Check keyword overlap
-    const script = (scene.script_line || '').toLowerCase();
-    const name = (scene.image_name || '').toLowerCase();
-    const words = script.split(/\W+/).filter(w => w.length > 3);
-    const hasMatch = words.some(w => name.includes(w));
-    if (hasMatch) {
-      score = 98;
-      desc = "Exact semantic keyword match detected between script beat and visual subject.";
-    } else {
-      score = 91;
-      desc = "Harmonious visual pacing aligned to natural speech cadence.";
-    }
+  if (scene.duration < 2) {
+    return {score:'Short', badge:'low', needsReview:true, desc:'Under two seconds. Merge with the next scene for a longer hold.'};
   }
-
-  const badge = score >= 90 ? 'high' : (score >= 75 ? 'medium' : 'low');
-  return { score, badge, desc, needsReview };
+  if (scene.duration > 8) {
+    return {score:'Long', badge:'medium', needsReview:true, desc:'Over eight seconds. Split at the playhead for another image.'};
+  }
+  return {score:'Steady', badge:'high', needsReview:false, desc:'Scene duration is between two and eight seconds.'};
 }
 
 function round3(num) {

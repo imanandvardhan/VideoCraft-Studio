@@ -1338,3 +1338,22 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+.tools { padding: 14px 18px; background:#101726; border:1px solid #263349; border-radius:12px; margin:12px 0; }
+.tools summary { color:#c4b5fd; cursor:pointer; font-weight:600; }
+.toolrow { display:flex; align-items:center; gap:12px; flex-wrap:wrap; font-size:13px; color:#cbd5e1; margin:10px 0; }
+.toolrow button, .toolrow select, .toolrow input:not([type=checkbox],[type=range]), .toolrow a {
+  background:#192339; color:#e2e8f0; border:1px solid #354561; border-radius:7px; padding:8px 12px;
+}
+.toolrow button:hover, .toolrow a:hover { background:#493483; }
+.toolrow input[type=number] { width:80px; }
+.toolrow label { display:flex; align-items:center; gap:6px; }
+.toolrow button { cursor:pointer; }
+.toolrow button:disabled { opacity:.45; }
+#notes { color:#facc87; font-size:13px; }
+#recent { max-height:130px; overflow:auto; }
+#saveStatus { color:#6ee7b7; }
+.timeline-container { overflow-x:auto; }
+.preview-screen:fullscreen { width:100vw; height:100vh; max-width:none; }
+.motion-handheld { animation:handheld 3s ease-in-out infinite alternate; }
+@keyframes handheld { from {transform:scale(1.06) translate(-1%,0)} to {transform:scale(1.06) translate(1%,1%)} }

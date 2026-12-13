@@ -4,6 +4,9 @@ __pycache__/
 *$py.class
 *.so
 .Python
+.cache/
+.venv/
+.pytest_cache/
 env/
 venv/
 ENV/
@@ -11,10 +14,12 @@ build/
 dist/
 *.egg-info/
 
+# Private application builds (included in the private source backup only)
+/packaging/
+/mobile/
+
 # VideoCraft Studio dynamic outputs & uploads
-outputs/*.mp4
-outputs/*.mkv
-outputs/*.avi
+outputs/*
 !outputs/.gitkeep
 
 temp_render/*
@@ -32,6 +37,20 @@ thumbnails/*
 *.m4a
 *.aac
 *.mp4
+
+# Local installers, downloaded models and signing material
+*.apk
+*.aab
+*.zip
+*.idsig
+*.onnx
+*.safetensors
+*.jks
+*.keystore
+*.p12
+release-password.txt
+.env
+.env.local
 
 # OS / Editor files
 .DS_Store
